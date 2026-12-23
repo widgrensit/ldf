@@ -188,7 +188,7 @@ safe_decode(Bin) ->
     end.
 
 fmt_time(Ms) when is_integer(Ms) ->
-    list_to_binary(calendar:system_time_to_rfc3339(Ms div 1000, [{offset, "Z"}]));
+    iolist_to_binary(calendar:system_time_to_rfc3339(Ms div 1000, [{offset, "Z"}]));
 fmt_time(_) ->
     ~"".
 

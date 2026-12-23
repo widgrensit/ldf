@@ -85,13 +85,7 @@ json_to_xml(
             ]
         }
     ],
-    list_to_binary(
-        lists:flatten(
-            xmerl:export_simple(
-                [hi1(header(Content), CountryCode, SenderUUID, ReceiverUUID)], xmerl_xml
-            )
-        )
-    ).
+    ldf_format:export_xml([hi1(header(Content), CountryCode, SenderUUID, ReceiverUUID)]).
 
 header(Content) ->
     [
