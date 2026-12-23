@@ -1,6 +1,14 @@
 -module(ldf_format).
 
--export([pretty_xml/1, html_escape/1]).
+-export([pretty_xml/1, html_escape/1, export_xml/1]).
+
+export_xml(Content) ->
+    xml_binary(xmerl:export_simple(Content, xmerl_xml)).
+
+%% xmerl:export_simple/2 is specced to return term(); it returns an iolist.
+-spec xml_binary(dynamic()) -> binary().
+xml_binary(Xml) ->
+    iolist_to_binary(Xml).
 
 pretty_xml(Xml) ->
     Spaced = binary:replace(Xml, ~"><", ~">\n<", [global]),

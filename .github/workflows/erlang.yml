@@ -11,8 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        otp: ['28.3.1']
-        rebar3: ['3.26.0']
+        otp: ['29.2.1']
+        rebar3: ['3.28.0']
     steps:
     - uses: actions/checkout@v4
     - uses: erlef/setup-beam@v1
@@ -30,3 +30,8 @@ jobs:
       run: rebar3 xref
     - name: Run elvis
       run: rebar3 as lint lint
+    - name: ELP lint and eqWAlize (whole tree)
+      uses: Taure/erlang-ci/elp@v2.13.3
+      with:
+        mode: both
+        eqwalize-scope: all

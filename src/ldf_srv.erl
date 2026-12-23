@@ -26,6 +26,12 @@
 
 -record(state, {}).
 
+-type request() ::
+    {add, thoas:input_term(), thoas:input_term()}
+    | {remove, binary()}
+    | get_all
+    | {history, iodata()}.
+
 %%%===================================================================
 %%% API
 %%%===================================================================
@@ -43,12 +49,15 @@
 start_link() ->
     gen_server:start_link({local, ?SERVER}, ?MODULE, [], []).
 
+-spec add_li(thoas:input_term(), thoas:input_term()) -> term().
 add_li(Type, Value) ->
     gen_server:call(?MODULE, {add, Type, Value}).
 
+-spec get_history(iodata()) -> term().
 get_history(Json) ->
     gen_server:call(?MODULE, {history, Json}).
 
+-spec remove_li(binary()) -> term().
 remove_li(Id) ->
     gen_server:call(?MODULE, {remove, Id}).
 
@@ -80,7 +89,7 @@ init([]) ->
 %% Handling call messages
 %% @end
 %%--------------------------------------------------------------------
--spec handle_call(Request :: term(), From :: {pid(), term()}, State :: term()) ->
+-spec handle_call(Request :: request(), From :: {pid(), term()}, State :: term()) ->
     {reply, Reply :: term(), NewState :: term()}
     | {reply, Reply :: term(), NewState :: term(), Timeout :: timeout()}
     | {reply, Reply :: term(), NewState :: term(), hibernate}
@@ -92,13 +101,13 @@ init([]) ->
 handle_call({add, Type, Value}, _, State) ->
     Url =
         case application:get_env(ldf, ldf_callback) of
-            {ok, Config} ->
+            {ok, Config} when is_binary(Config) ->
                 Config;
             undefined ->
                 {ok, IfConfig} = inet:getifaddrs(),
                 Eth0 = proplists:get_value("eth0", IfConfig),
                 [IP] = [{A, B, C, D} || {addr, {A, B, C, D}} <- Eth0],
-                IP2 = list_to_binary(inet:ntoa(IP)),
+                IP2 = address(inet:ntoa(IP)),
                 <<"http://", IP2/binary, ":8095/receiver">>
         end,
     Object = #{
@@ -106,7 +115,7 @@ handle_call({add, Type, Value}, _, State) ->
         <<"value">> => Value,
         <<"url">> => Url
     },
-    {ok, ChatliPath} = application:get_env(ldf, chatli_path),
+    ChatliPath = chatli_path(),
     case
         jhn_shttpc:post(
             [ChatliPath, <<"/callback">>],
@@ -128,7 +137,7 @@ handle_call({add, Type, Value}, _, State) ->
             {reply, #{callback_id => CallbackId}, State}
     end;
 handle_call({remove, CallbackId}, _, State) ->
-    {ok, ChatliPath} = application:get_env(ldf, chatli_path),
+    ChatliPath = chatli_path(),
     #{status := {200, _}} = jhn_shttpc:delete(
         [ChatliPath, <<"/callback">>, <<"/">>, CallbackId],
         #{
@@ -142,7 +151,7 @@ handle_call(get_all, _, State) ->
     {ok, List} = ldf_db:get_all_li(),
     {reply, List, State};
 handle_call({history, Json}, _, State) ->
-    {ok, ChatliPath} = application:get_env(ldf, chatli_path),
+    ChatliPath = chatli_path(),
     #{status := {200, _}} = jhn_shttpc:post(
         [ChatliPath, <<"/history">>],
         Json,
@@ -230,3 +239,11 @@ format_status(Status) ->
 %%%===================================================================
 %%% Internal functions
 %%%===================================================================
+
+chatli_path() ->
+    {ok, Path} = application:get_env(ldf, chatli_path),
+    binary_path(Path).
+
+binary_path(Path) when is_binary(Path) -> Path.
+
+address(Address) when is_list(Address) -> list_to_binary(Address).
