@@ -36,7 +36,7 @@ line_breaks_in_a_message_text_stay_inside_the_row_event_test() ->
     ok = nova_pubsub:start(),
     ok = nova_pubsub:join(ldf_messages),
     Message = #{~"id" => ?MESSAGE_ID, ~"payload" => ~"one\r\ntwo\rthree\nfour"},
-    ldf_www_controller:publish_message(?MESSAGE_ID, iolist_to_binary(json:encode(Message))),
+    ldf_www_controller:publish_message(?MESSAGE_ID, iolist_to_binary(json:encode(Message)), live),
     Stream =
         receive
             #nova_pubsub{channel = ldf_messages, payload = Events} -> iolist_to_binary(Events)
@@ -56,6 +56,33 @@ line_breaks_in_a_message_text_stay_inside_the_row_event_test() ->
         binary:match(Html, ~"<div class=\"rec-body\">one\ntwo\nthree\nfour</div>")
     ),
     ?assertEqual(~"class=\"etsi\"></div></div>", binary:part(Html, byte_size(Html), -25)).
+
+retained_message_goes_to_the_retained_feed_only_test() ->
+    ok = nova_pubsub:start(),
+    ok = nova_pubsub:join(ldf_messages),
+    ok = nova_pubsub:join(ldf_retained),
+    Message = #{~"id" => ?MESSAGE_ID, ~"payload" => ~"from the archive"},
+    ldf_www_controller:publish_message(
+        ?MESSAGE_ID, iolist_to_binary(json:encode(Message)), retained
+    ),
+    Stream =
+        receive
+            #nova_pubsub{channel = ldf_retained, payload = Events} -> iolist_to_binary(Events)
+        after 1000 -> error(nothing_published)
+        end,
+    Leaked =
+        receive
+            #nova_pubsub{channel = ldf_messages} -> true
+        after 100 -> false
+        end,
+    nova_pubsub:leave(ldf_messages),
+    nova_pubsub:leave(ldf_retained),
+    ?assertNot(Leaked),
+    [Placeholder, Row] = sse_events(Stream),
+    ?assertEqual([~"#retained-empty"], data(~"selector", Placeholder)),
+    ?assertEqual([~"#retained"], data(~"selector", Row)),
+    ?assertEqual([~"append"], data(~"mode", Row)),
+    ?assertMatch({_, _}, binary:match(elements(Row), ~"from the archive")).
 
 request(MessageId, Format) ->
     #{bindings => #{~"messageid" => MessageId, ~"format" => Format}}.

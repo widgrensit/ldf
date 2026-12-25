@@ -12,5 +12,6 @@ fields() ->
         #kura_field{name = id, type = id, primary_key = true},
         #kura_field{name = message_id, type = uuid, nullable = false},
         #kura_field{name = payload, type = text},
-        #kura_field{name = content_length, type = string}
+        #kura_field{name = content_length, type = string},
+        #kura_field{name = delivery, type = string, default = ~"live", nullable = false}
     ].
