@@ -9,14 +9,16 @@
     history_page/1,
     receiver_stream/1,
     admin_stream/1,
+    history_stream/1,
     add_listener/1,
     remove_listener/1,
     submit_history/1,
     message_etsi/1,
-    publish_message/2
+    publish_message/3
 ]).
 
 -define(MESSAGES, ldf_messages).
+-define(RETAINED, ldf_retained).
 -define(LISTENERS, ldf_listeners).
 
 %% --- pages ----------------------------------------------------------------
@@ -28,7 +30,7 @@ admin_page(_Req) ->
     page(admin_dtl, [{active, ~"admin"}, {live, false}]).
 
 history_page(_Req) ->
-    page(history_dtl, [{active, ~"history"}, {live, false}]).
+    page(history_dtl, [{active, ~"history"}, {live, true}]).
 
 page(Mod, Vars) ->
     Headers = #{
@@ -40,8 +42,12 @@ page(Mod, Vars) ->
 %% --- live streams ---------------------------------------------------------
 
 receiver_stream(_Req) ->
-    {ok, Msgs} = ldf_db:get_messages(),
-    {datastar_stream, ?MESSAGES, message_init(Msgs)}.
+    {ok, Msgs} = ldf_db:get_messages(live),
+    {datastar_stream, ?MESSAGES, message_init(live, Msgs)}.
+
+history_stream(_Req) ->
+    {ok, Msgs} = ldf_db:get_messages(retained),
+    {datastar_stream, ?RETAINED, message_init(retained, Msgs)}.
 
 admin_stream(_Req) ->
     {ok, Listeners} = ldf_db:get_all_li(),
@@ -71,7 +77,7 @@ submit_history(Req0) ->
             ldf_srv:get_history(
                 thoas:encode(#{type => Type, value => Value, timestamp => Timestamp})
             ),
-            status_patch(~"Request submitted - matching messages appear in the Monitor tab.");
+            status_patch(~"Request submitted - matching messages appear below.");
         _ ->
             status_patch(~"Target type and value are required.")
     end.
@@ -111,25 +117,35 @@ is_hex_digit(Digit) ->
 
 %% --- published by the message API on each intercepted message -------------
 
-publish_message(_MessageId, Payload) ->
+publish_message(_MessageId, Payload, Delivery) ->
+    {Channel, List, Empty} = feed(Delivery),
     Row = render(message_row_dtl, row_vars(Payload, true)),
-    datastar_nova:publish(?MESSAGES, [
-        datastar:patch_elements(~"", #{selector => ~"#feed-empty", mode => remove}),
-        datastar:patch_elements(Row, #{selector => ~"#messages", mode => append})
+    datastar_nova:publish(Channel, [
+        datastar:patch_elements(~"", #{selector => <<"#", Empty/binary>>, mode => remove}),
+        datastar:patch_elements(Row, #{selector => <<"#", List/binary>>, mode => append})
     ]).
 
 %% --- helpers --------------------------------------------------------------
 
 %% Replace (not append) the whole list on connect, so reconnects re-sync
 %% instead of duplicating the batch. Live messages still append.
-message_init([]) ->
-    [datastar:patch_elements(feed_empty(), #{selector => ~"#messages", mode => inner})];
-message_init(Msgs) ->
-    Rows = [render(message_row_dtl, row_vars(maps:get(payload, M, ~""), false)) || M <- Msgs],
-    [datastar:patch_elements(Rows, #{selector => ~"#messages", mode => inner})].
+message_init(Delivery, Msgs) ->
+    {_Channel, List, Empty} = feed(Delivery),
+    Rows =
+        case Msgs of
+            [] -> feed_empty(Delivery, Empty);
+            _ -> [render(message_row_dtl, row_vars(maps:get(payload, M, ~""), false)) || M <- Msgs]
+        end,
+    [datastar:patch_elements(Rows, #{selector => <<"#", List/binary>>, mode => inner})].
 
-feed_empty() ->
-    ~"<div id=\"feed-empty\" class=\"empty\">Awaiting interception</div>".
+feed(live) -> {?MESSAGES, ~"messages", ~"feed-empty"};
+feed(retained) -> {?RETAINED, ~"retained", ~"retained-empty"}.
+
+feed_empty(live, Id) -> empty(Id, ~"Awaiting interception");
+feed_empty(retained, Id) -> empty(Id, ~"No retained messages requested yet").
+
+empty(Id, Text) ->
+    [~"<div id=\"", Id, ~"\" class=\"empty\">", Text, ~"</div>"].
 
 %% The stored payload is the full encoded message; expand every field for a
 %% structured record. The inner payload renders as text, or a clickable link

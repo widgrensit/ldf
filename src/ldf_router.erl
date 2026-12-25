@@ -23,6 +23,7 @@ routes(_Env) ->
                 {"/www/history", fun ldf_www_controller:history_page/1, #{methods => [get]}},
                 {"/sse/receiver", fun ldf_www_controller:receiver_stream/1, #{methods => [get]}},
                 {"/sse/admin", fun ldf_www_controller:admin_stream/1, #{methods => [get]}},
+                {"/sse/history", fun ldf_www_controller:history_stream/1, #{methods => [get]}},
                 {"/www/li", fun ldf_www_controller:add_listener/1, #{methods => [post]}},
                 {"/www/li/:callbackid", fun ldf_www_controller:remove_listener/1, #{methods => [delete]}},
                 {"/www/history", fun ldf_www_controller:submit_history/1, #{methods => [post]}},

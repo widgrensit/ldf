@@ -6,8 +6,9 @@
     add_li/7,
     find_li/2,
     remove_li/1,
-    add_message/2,
+    add_message/3,
     get_messages/0,
+    get_messages/1,
     get_message/1
 ]).
 
@@ -56,12 +57,16 @@ remove_li(CallbackId) ->
         {error, _} = Error -> Error
     end.
 
-add_message(Payload, MessageId) ->
+add_message(Payload, MessageId, Delivery) ->
     CS = kura_changeset:cast(
         ldf_message,
         #{},
-        #{<<"payload">> => Payload, <<"message_id">> => MessageId},
-        [payload, message_id]
+        #{
+            <<"payload">> => Payload,
+            <<"message_id">> => MessageId,
+            <<"delivery">> => atom_to_binary(Delivery)
+        },
+        [payload, message_id, delivery]
     ),
     case ldf_repo:insert(CS) of
         {ok, _} -> ok;
@@ -70,6 +75,11 @@ add_message(Payload, MessageId) ->
 
 get_messages() ->
     Q = kura_query:select(kura_query:from(ldf_message), [message_id, payload]),
+    ldf_repo:all(Q).
+
+get_messages(Delivery) ->
+    Q0 = kura_query:select(kura_query:from(ldf_message), [message_id, payload]),
+    Q = kura_query:where(Q0, {delivery, atom_to_binary(Delivery)}),
     ldf_repo:all(Q).
 
 get_message(MessageId) ->
